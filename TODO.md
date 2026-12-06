@@ -46,6 +46,12 @@ This root checklist tracks this task, not unrelated PBX or application work.
   Native keys/columns, yes/no mailbox options, blank-PIN preservation, string
   queue IDs, and executable dialplan arguments are supported. Nginx proxies
   same-origin API calls independently of the configured host UI port.
+- [x] Implement conference room management as native dialplan. The admin page
+  and `/api/conferences` write canonical `Answer`/optional `Set(CONFBRIDGE(...))`
+  /`ConfBridge`/`Hangup` blocks in the `internal` context for extensions
+  `600`–`699`. The seeded `040` room remains a system/demo route outside that
+  managed range. Automated API/database and page-harness coverage is added;
+  live conference-call acceptance remains untested.
 - [ ] Rework the Dialplan interface: organize related routes and their ordered
   steps clearly instead of presenting everything as an undifferentiated list.
   Deferred at the user's request; no interface changes in this pass.
@@ -56,7 +62,8 @@ This root checklist tracks this task, not unrelated PBX or application work.
   plus ownership of generated native dialplan steps, updated transactionally.
   No IVR schema changes authorized yet.
 - [x] Validate adapted API/UI against disposable initialized PostgreSQL.
-  Twelve API/database integration tests pass with demo off and twelve on.
+  The backend integration suite passes with demo off and on, including
+  conference room CRUD and `600`–`699` range checks.
   Extension and native PBX page DOM/API harnesses pass (not real browsers).
   Full disposable Compose builds/startup, Nginx login/provisioning, two SIP digest
   registrations, API-created call routes, bidirectional RTP, and answered CDR
@@ -226,8 +233,9 @@ tests/builds and test container startup; initial results are recorded below.
       two endpoints outside 100–599, a mailbox, a queue with explicit members,
       an IVR, and a conference. All must use the same native tables and general
       configuration; no demo flag or demo-specific seed dependencies.
-      API-created 7001/7002 calls pass; mailbox/queue CRUD passes. Complete
-      non-demo telephony service examples and call acceptance remain.
+      API-created 7001/7002 calls pass; mailbox/queue CRUD passes. Conference
+      room CRUD is implemented for `600`–`699` with automated coverage.
+      Complete non-demo telephony service examples and live call acceptance remain.
 - [x] Prepare and execute disposable validation with explicit database/container
       names, isolated storage/networking/ports, expected assertions, and cleanup
       limited to resources created for that plan. Do not use existing volumes

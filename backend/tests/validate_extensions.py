@@ -32,7 +32,7 @@ def main():
                 "python", "-m", "unittest", "discover", "-s", "tests", "-p", "test_*.py", "-v",
             )
             print(result.stdout + result.stderr, flush=True)
-            print(f"PASS: extension API/database integration, DEMO_DATA={mode}", flush=True)
+            print(f"PASS: backend API/database integration, DEMO_DATA={mode}", flush=True)
         finally:
             os.environ.pop("DB_PASSWORD", None)
 

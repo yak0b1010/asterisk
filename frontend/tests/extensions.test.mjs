@@ -1,123 +1,64 @@
-// Exercise the page's actual script with a small DOM/API harness, not a browser.
+// Extension model: create/edit payloads and the voicemail PIN default. No DOM or browser needed.
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import vm from "node:vm";
+import { extensionsModel as model } from "../js/models/extensions.js";
 
-class Element {
-  constructor() {
-    this.value = "";
-    this.textContent = "";
-    this.children = [];
-    this.listeners = {};
-    this.style = {};
-  }
-  set innerHTML(value) {
-    assert.equal(value, "", "endpoint data must not be interpolated as HTML");
-    this.children = [];
-  }
-  append(...children) { this.children.push(...children); }
-  appendChild(child) { this.append(child); }
-  addEventListener(event, callback) { this.listeners[event] = callback; }
-  async fire(event) { await this.listeners[event]({ preventDefault() {} }); }
+// Minimal stand-in for ui/form.js: inputs/groups the model's hooks touch.
+function fakeForm() {
+  const inputs = Object.fromEntries(["extension", "voicemail", "pin", "email"].map((n) => [n, { value: "", checked: false, listeners: {}, addEventListener(e, f) { this.listeners[e] = f; } }]));
+  const groups = Object.fromEntries(["voicemail", "pin", "email", "mailboxes", "context"].map((n) => [n, { hidden: false }]));
+  const labels = {};
+  return { inputs, groups, labels, input: (n) => inputs[n], group: (n) => groups[n], setLabel: (n, t) => { labels[n] = t; } };
 }
 
-const elements = new Map();
-const document = {
-  getElementById(id) {
-    if (!elements.has(id)) elements.set(id, new Element());
-    return elements.get(id);
-  },
-  createElement() { return new Element(); },
-};
-const el = id => document.getElementById(id);
-el("ext-form").reset = () => {
-  for (const element of elements.values()) {
-    element.value = "";
-    element.checked = false;
-  }
-  el("ext-context").value = "internal";
-};
-const endpoint = {
-  id: "0017", extension: "0017", callerid: '"<Office>" <0017>',
-  context: "internal", mailboxes: "0017@default",
-};
-const calls = [];
-const context = vm.createContext({
-  document, confirm: () => true, encodeURIComponent,
-  get: async path => {
-    calls.push(["GET", path]);
-    return { items: [endpoint], total: 51 };
-  },
-  post: async (path, payload) => calls.push(["POST", path, payload]),
-  put: async (path, payload) => calls.push(["PUT", path, payload]),
-  del: async path => {
-    calls.push(["DELETE", path]);
-    return {
-      message: "extension deleted", retained_shared_objects: ["ps_auths"],
-      remaining_references: { queue_members: 1 }, warning: "Review routing",
-    };
-  },
-});
-const html = fs.readFileSync(new URL("../extensions.html", import.meta.url), "utf8");
-const scripts = [...html.matchAll(/<script type="module">([\s\S]*?)<\/script>/g)];
-assert.equal(scripts.length, 1);
-vm.runInContext(scripts[0][1].replace(/^\s*import .*?;\s*$/m, ""), context);
-const settle = () => new Promise(resolve => setImmediate(resolve));
-await settle();
+const endpoint = { id: "0017", callerid: '"<Office>" <0017>', context: "internal", mailboxes: "0017@default" };
 
-const row = el("ext-table-body").children[0];
-assert.equal(row.children[0].textContent, "0017");
-assert.equal(row.children[1].textContent, endpoint.callerid);
-assert.equal(row.children.length, 6, "no active/off column");
-await row.children[5].children[0].fire("click");
-assert.equal(el("ext-number").value, "0017");
-assert.equal(el("ext-number").readOnly, true);
-assert.equal(el("ext-secret").value, "");
-await el("ext-form").fire("submit");
-const update = calls.find(call => call[0] === "PUT");
-assert.equal(update[1], "/extensions/0017");
-assert.equal(update[2].mailboxes, "0017@default");
-assert.equal(update[2].secret, "");
-assert.ok(!("is_active" in update[2]));
-assert.ok(!("email" in update[2]));
-assert.equal(el("ext-number").readOnly, false);
+// Edit: payload carries callerid/context/mailboxes, never voicemail or is_active.
+const edit = model.toPayload({ ...model.fromItem(endpoint), voicemail: false, pin: "", email: "" }, endpoint);
+assert.deepEqual(edit, { extension: "0017", secret: "", callerid: endpoint.callerid, context: "internal", mailboxes: "0017@default" });
+assert.ok(!("is_active" in edit) && !("email" in edit) && !("voicemail" in edit));
 
-el("ext-number").value = " 101 ";
-el("ext-name").value = "Alice";
-el("ext-secret").value = "test-password";
-await el("ext-number").fire("input");
-el("ext-voicemail").checked = true;
-await el("ext-voicemail").fire("change");
-assert.equal(el("ext-voicemail-fields").hidden, false);
-assert.equal(el("ext-pin").value, "0101");
-el("ext-pin").value = "00123";
-await el("ext-pin").fire("input");
-el("ext-number").value = "102";
-await el("ext-number").fire("input");
-assert.equal(el("ext-pin").value, "00123", "do not overwrite an edited PIN");
-el("ext-email").value = "alice@example.test";
-await el("ext-form").fire("submit");
-const created = calls.find(call => call[0] === "POST")[2];
-assert.equal(created.extension, "102");
-assert.equal(created.display_name, "Alice");
-assert.equal(created.voicemail.pin, "00123");
-assert.equal(created.voicemail.email, "alice@example.test");
-assert.ok(!("context" in created));
-assert.ok(!("mailboxes" in created));
-assert.equal(el("ext-pin").value, "");
-assert.equal(el("ext-voicemail-fields").hidden, true);
+// Create without voicemail.
+const base = { extension: " 103 ", display_name: " Bob ", secret: "pw", voicemail: false, pin: "x", email: "x", mailboxes: "", context: "internal" };
+assert.deepEqual(model.toPayload(base, null), { extension: "103", secret: "pw", display_name: "Bob" });
 
-el("ext-number").value = "103";
-el("ext-name").value = "Bob";
-el("ext-secret").value = "other-password";
-await el("ext-form").fire("submit");
-const withoutVoicemail = calls.filter(call => call[0] === "POST")[1][2];
-assert.ok(!("voicemail" in withoutVoicemail));
-await el("ext-next").fire("click");
-await settle();
-assert.ok(calls.some(call => call[1].includes("page=2")));
-await el("ext-table-body").children[0].children[5].children[1].fire("click");
-assert.ok(calls.some(call => call[0] === "DELETE" && call[1] === "/extensions/0017"));
-assert.match(el("ext-alert").textContent, /ps_auths/);
-assert.match(el("ext-alert").textContent, /queue_members/);
-console.log("PASS: extension page creates with/without voicemail, preserves editable PIN defaults, edits/deletes and paginates");
+// Create with voicemail.
+const withVm = model.toPayload({ ...base, voicemail: true, pin: "00123", email: " a@example.test " }, null);
+assert.deepEqual(withVm.voicemail, { pin: "00123", email: "a@example.test" });
+assert.ok(!("context" in withVm) && !("mailboxes" in withVm));
+
+// PIN defaults to "0" + extension until the admin types one.
+const form = fakeForm();
+model.setup(form);
+model.onOpen(form, null);
+assert.equal(form.groups.pin.hidden, true, "PIN hidden until voicemail is ticked");
+assert.equal(form.groups.mailboxes.hidden, true);
+form.inputs.extension.value = "101";
+form.inputs.voicemail.checked = true;
+form.inputs.voicemail.listeners.change();
+assert.equal(form.groups.pin.hidden, false);
+assert.equal(form.inputs.pin.value, "0101");
+form.inputs.pin.value = "00123";
+form.inputs.pin.listeners.input();
+form.inputs.extension.value = "102";
+form.inputs.extension.listeners.input();
+assert.equal(form.inputs.pin.value, "00123", "an edited PIN is not overwritten");
+
+// Opening for edit locks the number and swaps the option groups; reopening resets the PIN tracking.
+model.onOpen(form, endpoint);
+assert.equal(form.inputs.extension.readOnly, true);
+assert.equal(form.groups.context.hidden, false);
+assert.equal(form.groups.voicemail.hidden, true);
+model.onOpen(form, null);
+assert.equal(form.inputs.extension.readOnly, false);
+form.inputs.extension.value = "104";
+form.inputs.voicemail.listeners.change();
+assert.equal(form.inputs.pin.value, "0104");
+
+// Delete confirmation and result text.
+assert.match(model.deleteConfirm(endpoint), /0017/);
+const message = model.deleteMessage({ message: "extension deleted", retained_shared_objects: ["ps_auths"], remaining_references: { queue_members: 1 }, warning: "Review routing" });
+assert.match(message, /ps_auths/);
+assert.match(message, /queue_members/);
+assert.equal(model.perPage, 50);
+
+console.log("PASS: extensions model builds create/edit payloads, PIN default, delete messages");

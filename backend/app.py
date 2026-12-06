@@ -11,6 +11,7 @@ Endpoints:
   Dialplan:   /api/dialplan, /api/dialplan/<id>
   Voicemail:  /api/voicemail, /api/voicemail/<id>
   Queues:     /api/queues, /api/queues/<id>, /api/queues/<id>/members
+  Conferences: /api/conferences, /api/conferences/<extension>
   IVR:        /api/ivr, /api/ivr/<id>, /api/ivr/<id>/routes
   CDR:        /api/cdr, /api/cdr/export
   Monitoring: /api/monitoring/asterisk
@@ -1113,6 +1114,314 @@ def remove_queue_member(q_id, m_id):
     )
     audit("remove_queue_member", "queue_members", m_id, f"queue {q_id}")
     return jsonify({"message": "member removed"})
+
+
+# ---------------------------------------------------------------------------
+# Conferences
+# ---------------------------------------------------------------------------
+# Conference rooms are managed as native realtime dialplan steps, not as an
+# app-only table. The canonical block is:
+#   Answer
+#   Set(CONFBRIDGE(user,pin)=<pin>)              (optional)
+#   Set(CONFBRIDGE(bridge,max_members)=<max>)    (optional)
+#   ConfBridge(<room-name>)
+#   Hangup
+# Managed rooms use the 600-699 numbering range. The seeded system demo at 040
+# is intentionally outside this range and remains a Dialplan-only route.
+CONFERENCE_CONTEXT = "internal"
+CONFERENCE_EXTEN_RE = re.compile(r"6[0-9]{2}")
+CONFERENCE_NAME_RE = re.compile(r"[A-Za-z0-9_.-]{1,40}")
+CONFERENCE_PIN_RE = re.compile(r"[0-9]{1,32}")
+
+
+@contextmanager
+def conference_cursor():
+    conn = get_conn()
+    try:
+        with conn:
+            with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                # Serialize conference route checks and block rewrites with
+                # other provisioning writes. Asterisk SELECTs are not blocked.
+                cur.execute("LOCK TABLE extensions IN SHARE ROW EXCLUSIVE MODE")
+                yield cur
+    finally:
+        conn.close()
+
+
+def conference_payload(*, creating=False, extension=None):
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        raise BadRequest("a JSON object is required")
+    allowed = {"name", "extension", "pin", "max_members"}
+    unknown = set(data) - allowed
+    if unknown:
+        raise BadRequest("unsupported conference fields: " + ", ".join(sorted(unknown)))
+    if creating:
+        for field in ("name", "extension"):
+            if field not in data:
+                raise BadRequest(f"{field} is required")
+    elif not data:
+        raise BadRequest("no fields to update")
+
+    if "name" in data:
+        name = data["name"]
+        if not isinstance(name, str) or not CONFERENCE_NAME_RE.fullmatch(name.strip()):
+            raise BadRequest(
+                "room name must be 1-40 characters using letters, digits, dot, underscore or hyphen"
+            )
+        data["name"] = name.strip()
+    if "extension" in data:
+        value = data["extension"]
+        if not isinstance(value, str) or not CONFERENCE_EXTEN_RE.fullmatch(value):
+            raise BadRequest("conference extension must be a three-digit number from 600 to 699")
+        if extension is not None and value != extension:
+            raise BadRequest("conference extensions cannot be renamed; create a new room")
+    if "pin" in data:
+        value = data["pin"]
+        if value is not None and not isinstance(value, str):
+            raise BadRequest("pin must be text or null")
+        if value == "":
+            data["pin"] = None
+        elif value is not None and not CONFERENCE_PIN_RE.fullmatch(value):
+            raise BadRequest("pin must contain 1-32 digits")
+    if "max_members" in data:
+        value = data["max_members"]
+        if value is not None and (type(value) is not int or not 0 <= value <= 10000):
+            raise BadRequest("max_members must be an integer from 0 to 10000 or null")
+        if value == 0:
+            data["max_members"] = None
+    return data
+
+
+def parse_conference_block(rows):
+    """Describe a ConfBridge entry block, or return None when it has none."""
+    if not rows:
+        return None
+    confbridge_rows = [row for row in rows if row["app"] == "ConfBridge"]
+    if not confbridge_rows:
+        return None
+    room = (confbridge_rows[0]["appdata"] or "").strip()
+    result = {
+        "name": room,
+        "pin": None,
+        "max_members": None,
+        "editable": True,
+        "reason": None,
+    }
+
+    def mark(reason):
+        if result["editable"]:
+            result["editable"] = False
+            result["reason"] = reason
+
+    if len(rows) < 3:
+        mark("conference block is incomplete")
+    if sum(row["app"] == "Answer" for row in rows) != 1:
+        mark("conference block must contain exactly one Answer")
+    if sum(row["app"] == "Hangup" for row in rows) != 1:
+        mark("conference block must contain exactly one Hangup")
+    if rows[0]["app"] != "Answer" or (rows[0]["appdata"] or ""):
+        mark("conference block must start with Answer")
+    if rows[-1]["app"] != "Hangup" or (rows[-1]["appdata"] or ""):
+        mark("conference block must end with Hangup")
+    if len(confbridge_rows) != 1:
+        mark("conference block must contain exactly one ConfBridge step")
+    elif len(rows) >= 2 and confbridge_rows[0]["id"] != rows[-2]["id"]:
+        mark("ConfBridge must immediately precede Hangup")
+    if [row["priority"] for row in rows] != list(range(1, len(rows) + 1)):
+        mark("conference priorities must be contiguous from 1")
+    if not CONFERENCE_NAME_RE.fullmatch(room) or "," in room:
+        mark("room name or ConfBridge arguments are not managed")
+
+    seen_pin = False
+    seen_max = False
+    for row in rows:
+        if row["app"] in ("Answer", "Hangup", "ConfBridge"):
+            continue
+        if row["app"] != "Set":
+            mark("conference block contains an unsupported application")
+            continue
+        appdata = row["appdata"] or ""
+        match = re.fullmatch(r"CONFBRIDGE\(user,pin\)=(.*)", appdata)
+        if match:
+            if seen_pin:
+                mark("conference block contains more than one PIN setting")
+            seen_pin = True
+            pin = match.group(1)
+            if not CONFERENCE_PIN_RE.fullmatch(pin):
+                mark("conference PIN is not managed")
+            else:
+                result["pin"] = pin
+            continue
+        match = re.fullmatch(r"CONFBRIDGE\(bridge,max_members\)=([0-9]+)", appdata)
+        if match:
+            if seen_max:
+                mark("conference block contains more than one max_members setting")
+            seen_max = True
+            maximum = int(match.group(1))
+            if not 0 <= maximum <= 10000:
+                mark("conference max_members is out of range")
+            elif maximum > 0:
+                result["max_members"] = maximum
+            continue
+        mark("conference block contains an unsupported CONFBRIDGE setting")
+    return result
+
+
+def conference_block_rows(cur, extension):
+    cur.execute(
+        """SELECT id, priority, app, appdata FROM extensions
+           WHERE context=%s AND exten=%s ORDER BY priority""",
+        (CONFERENCE_CONTEXT, extension),
+    )
+    return cur.fetchall()
+
+
+def conference_name_exists(cur, name, exclude_extension=None):
+    sql = "SELECT exten FROM extensions WHERE app='ConfBridge' AND appdata=%s"
+    params = [name]
+    if exclude_extension is not None:
+        sql += " AND NOT (context=%s AND exten=%s)"
+        params += [CONFERENCE_CONTEXT, exclude_extension]
+    sql += " LIMIT 1"
+    cur.execute(sql, tuple(params))
+    return cur.fetchone()
+
+
+def insert_conference_block(cur, extension, name, pin, max_members):
+    steps = [("Answer", "")]
+    if pin is not None:
+        steps.append(("Set", f"CONFBRIDGE(user,pin)={pin}"))
+    if max_members is not None:
+        steps.append(("Set", f"CONFBRIDGE(bridge,max_members)={max_members}"))
+    steps.append(("ConfBridge", name))
+    steps.append(("Hangup", ""))
+    inserted = []
+    for priority, (application, arguments) in enumerate(steps, start=1):
+        cur.execute(
+            """INSERT INTO extensions (context, exten, priority, app, appdata)
+               VALUES (%s,%s,%s,%s,%s) RETURNING id""",
+            (CONFERENCE_CONTEXT, extension, priority, application, arguments),
+        )
+        inserted.append(cur.fetchone()["id"])
+    # The ConfBridge step is always immediately before the final Hangup.
+    return inserted[-2]
+
+
+@app.route("/api/conferences", methods=["GET"])
+@auth_required
+def list_conferences():
+    rows = query(
+        """SELECT id, exten, priority, app, appdata FROM extensions
+           WHERE context=%s AND exten IN (
+               SELECT exten FROM extensions
+               WHERE context=%s AND app='ConfBridge' AND exten ~ '^6[0-9]{2}$'
+           )
+           ORDER BY exten, priority""",
+        (CONFERENCE_CONTEXT, CONFERENCE_CONTEXT),
+    )
+    blocks = {}
+    for row in rows:
+        blocks.setdefault(row["exten"], []).append(row)
+    result = []
+    for extension in sorted(blocks):
+        parsed = parse_conference_block(blocks[extension])
+        if parsed is None:
+            continue
+        result.append(
+            {
+                "name": parsed["name"],
+                "extension": extension,
+                "context": CONFERENCE_CONTEXT,
+                "pin": parsed["pin"],
+                "max_members": parsed["max_members"],
+                "editable": parsed["editable"],
+                "note": parsed["reason"],
+            }
+        )
+    return jsonify(result)
+
+
+@app.route("/api/conferences", methods=["POST"])
+@auth_required
+@admin_required
+def create_conference():
+    data = conference_payload(creating=True)
+    extension = data["extension"]
+    name = data["name"]
+    with conference_cursor() as cur:
+        cur.execute(
+            "SELECT id FROM extensions WHERE context=%s AND exten=%s LIMIT 1",
+            (CONFERENCE_CONTEXT, extension),
+        )
+        if cur.fetchone():
+            raise Conflict("dialplan already exists for this conference extension")
+        if conference_name_exists(cur, name):
+            raise Conflict("a conference room with this name already exists")
+        conf_id = insert_conference_block(
+            cur, extension, name, data.get("pin"), data.get("max_members")
+        )
+    audit("create_conference", "extensions", conf_id, f"conference {extension}")
+    return jsonify({"message": "conference room created", "id": extension}), 201
+
+
+@app.route("/api/conferences/<string:ext_id>", methods=["PUT"])
+@auth_required
+@admin_required
+def update_conference(ext_id):
+    if not CONFERENCE_EXTEN_RE.fullmatch(ext_id):
+        raise BadRequest("conference extension must be a three-digit number from 600 to 699")
+    data = conference_payload(extension=ext_id)
+    with conference_cursor() as cur:
+        rows = conference_block_rows(cur, ext_id)
+        if not rows:
+            raise NotFound("conference room not found")
+        parsed = parse_conference_block(rows)
+        if parsed is None:
+            raise NotFound("conference room not found")
+        if not parsed["editable"]:
+            raise Conflict(
+                "conference room is not managed by this page; edit it on the Dialplan page"
+            )
+        name = data.get("name", parsed["name"])
+        pin = data["pin"] if "pin" in data else parsed["pin"]
+        max_members = data["max_members"] if "max_members" in data else parsed["max_members"]
+        if conference_name_exists(cur, name, exclude_extension=ext_id):
+            raise Conflict("a conference room with this name already exists")
+        conf_id = next(row["id"] for row in rows if row["app"] == "ConfBridge")
+        cur.execute(
+            "DELETE FROM extensions WHERE context=%s AND exten=%s",
+            (CONFERENCE_CONTEXT, ext_id),
+        )
+        insert_conference_block(cur, ext_id, name, pin, max_members)
+    audit("update_conference", "extensions", conf_id, f"conference {ext_id}")
+    return jsonify({"message": "conference room updated", "id": ext_id})
+
+
+@app.route("/api/conferences/<string:ext_id>", methods=["DELETE"])
+@auth_required
+@admin_required
+def delete_conference(ext_id):
+    if not CONFERENCE_EXTEN_RE.fullmatch(ext_id):
+        raise BadRequest("conference extension must be a three-digit number from 600 to 699")
+    with conference_cursor() as cur:
+        rows = conference_block_rows(cur, ext_id)
+        if not rows:
+            raise NotFound("conference room not found")
+        parsed = parse_conference_block(rows)
+        if parsed is None:
+            raise NotFound("conference room not found")
+        if not parsed["editable"]:
+            raise Conflict(
+                "conference room is not managed by this page; edit it on the Dialplan page"
+            )
+        conf_id = next(row["id"] for row in rows if row["app"] == "ConfBridge")
+        cur.execute(
+            "DELETE FROM extensions WHERE context=%s AND exten=%s",
+            (CONFERENCE_CONTEXT, ext_id),
+        )
+    audit("delete_conference", "extensions", conf_id, f"conference {ext_id}")
+    return jsonify({"message": "conference room deleted"})
 
 
 # ---------------------------------------------------------------------------

@@ -1,0 +1,82 @@
+/* Design tokens. Change colors and fonts here only.
+   Theme: "auto" follows the OS; the toggle sets data-theme="light|dark" on <html>. */
+
+:root {
+  color-scheme: light dark;
+
+  /* Fonts are looked up by local name; nothing is downloaded. Install any one of
+     them on the admin's machine, otherwise the next entry (and finally the OS UI font) is used. */
+  --font-ui: "Atkinson Hyperlegible Next", "Atkinson Hyperlegible", "IBM Plex Sans",
+    "Source Sans 3", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "IBM Plex Mono", "Cascadia Mono", "SF Mono",
+    ui-monospace, Menlo, Consolas, monospace;
+
+  /* Light: cool grey-green paper, blue-teal accent */
+  --bg: #edf0f1;
+  --surface: #f7f9f9;
+  --surface-2: #e3e8e9;
+  --line: #cfd7d9;
+  --line-strong: #b4c0c3;
+  --ink: #1d2a2f;
+  --ink-2: #526168;
+  --accent: #24647f;
+  --accent-ink: #ffffff;
+  --accent-soft: #d6e6ec;
+  --ok: #2c7452;
+  --ok-soft: #d8ebe1;
+  --warn: #8a5f10;
+  --warn-soft: #f1e6c9;
+  --bad: #a63d35;
+  --bad-soft: #f3dcd9;
+  --on-bad: #ffffff;
+
+  --radius: 6px;
+  --radius-lg: 10px;
+  --sidebar-w: 15rem;
+  --content-max: 72rem;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #141b1e;
+    --surface: #1b2428;
+    --surface-2: #243035;
+    --line: #2f3d43;
+    --line-strong: #41535a;
+    --ink: #dbe4e6;
+    --ink-2: #9db0b6;
+    --accent: #7ab3cc;
+    --accent-ink: #0e1a1f;
+    --accent-soft: #223a45;
+    --ok: #6fc298;
+    --ok-soft: #1f3a2f;
+    --warn: #d9b062;
+    --warn-soft: #3b3220;
+    --bad: #e08a82;
+    --bad-soft: #43262a;
+    --on-bad: #1a0d0c;
+  }
+}
+
+:root[data-theme="light"] { color-scheme: light; }
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #141b1e;
+  --surface: #1b2428;
+  --surface-2: #243035;
+  --line: #2f3d43;
+  --line-strong: #41535a;
+  --ink: #dbe4e6;
+  --ink-2: #9db0b6;
+  --accent: #7ab3cc;
+  --accent-ink: #0e1a1f;
+  --accent-soft: #223a45;
+  --ok: #6fc298;
+  --ok-soft: #1f3a2f;
+  --warn: #d9b062;
+  --warn-soft: #3b3220;
+  --bad: #e08a82;
+  --bad-soft: #43262a;
+  --on-bad: #1a0d0c;
+}
