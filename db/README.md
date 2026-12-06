@@ -136,6 +136,11 @@ The TP's department number ranges are examples, not a requirement for a
 - **Demo numbering:** `100–199` Administration, `200–299` Finance, `300–399` IT,
   `400–499` Customer Service, and `500–599` Management. These are dialplan
   patterns, not organizational records.
+- **Reserved ranges:** `000–099` is used by system/internal services (for
+  example `010`–`014` queues, `020` voicemail login, `030` demo IVR and `040`
+  demo conference). `100–599` is the employee/department range. `600–699` is
+  reserved for managed conference rooms written by `/api/conferences`; do not
+  provision SIP endpoints there.
 - **Contexts:** endpoints enter `internal`; the `handle-*` contexts contain
   call-handling rules. A context controls routing/access, not department
   membership. The demo does not impose inter-department calling restrictions.
@@ -174,6 +179,8 @@ from standalone. The demo IVR plays the stock digit prompts “1, 2, 3” and th
 collects one digit after a beep; it has no barge-in during playback. Replace its
 `Playback` argument with a descriptive uploaded recording when the management/
 media layer exists.
+The demo conference at `040` is a system/demo dialplan route. Managed conference
+rooms use `600`–`699`; see the provisioning contract below.
 `020` uses the default voicemail context; department mailbox login needs
 `VoiceMailMain(@departments)` in an explicitly provisioned service.
 
@@ -189,15 +196,15 @@ An automatic forced-first-login flow is not implemented by these init scripts.
 ```sql
 BEGIN;
 INSERT INTO ps_auths (id, auth_type, username, password)
-VALUES ('600', 'userpass', '600', '<supply-a-new-SIP-secret>');
+VALUES ('7001', 'userpass', '7001', '<supply-a-new-SIP-secret>');
 INSERT INTO ps_aors (id, max_contacts, remove_existing)
-VALUES ('600', 2, 'yes');
+VALUES ('7001', 2, 'yes');
 INSERT INTO ps_endpoints
     (id, auth, aors, context, disallow, allow, direct_media)
-VALUES ('600', '600', '600', 'internal', 'all', 'ulaw,alaw', 'no');
+VALUES ('7001', '7001', '7001', 'internal', 'all', 'ulaw,alaw', 'no');
 INSERT INTO extensions (context, exten, priority, app, appdata) VALUES
-    ('internal', '600', 1, 'Dial', '${PJSIP_DIAL_CONTACTS(600)},20'),
-    ('internal', '600', 2, 'Hangup', '');
+    ('internal', '7001', 1, 'Dial', '${PJSIP_DIAL_CONTACTS(7001)},20'),
+    ('internal', '7001', 2, 'Hangup', '');
 COMMIT;
 ```
 
@@ -240,6 +247,11 @@ one priority per request, not a whole-route transaction.
   Do not pass explicit profiles if channel-built profiles should apply.
   Use one consistent bridge configuration per room. Live room lock/mute/kick
   operations belong to AMI; deleting the entry route does not eject callers.
+  The backend conference page compiles the canonical block into `extensions`
+  for managed rooms in the `internal` context with extensions `600`–`699`.
+  Its canonical order is `Answer`, optional PIN and max-member `Set` steps,
+  `ConfBridge`, `Hangup`; blocks with extra steps are read-only on that page.
+  The seeded `040` room is a system/demo route outside the managed range.
 - There are no inert `ivr_menus`, `ivr_routes`, `conferences`, or legacy
   `dialplan` tables. Their executable behavior lives in `extensions`.
 
@@ -305,9 +317,10 @@ adaptive CDR column metadata needs a module reload after schema changes.
   or "Asterisk Ready" as a readiness check. The runtime validator checks actual
   module state; all required modules pass with the approved 22.11.0 image.
 - Backend/frontend compatibility is implemented for the PJSIP trio,
-  `extensions` dialplan, native mailboxes, name-keyed queues/members, admin
-  accounts and dashboard queries. See `../backend/README.md` for API mappings,
-  default `internal` context and calling setup.
+  `extensions` dialplan, native mailboxes, name-keyed queues/members,
+  conference rooms, admin accounts and dashboard queries. See
+  `../backend/README.md` for API mappings, default `internal` context and
+  calling setup.
 - The managed IVR editor returns HTTP 501 rather than querying removed tables.
   Its replacement provisioning design remains unapproved; existing IVR routes
   can still be inspected/edited as dialplan steps.
@@ -390,11 +403,13 @@ The locally built image and normal Docker build/pull caches remain.
 Reproduction commands are in
 [the backend/frontend guide](../backend/README.md#validation).
 
-- Twelve backend integration tests pass with demo off and twelve with demo on:
-  native provisioning, shared-object protection, validation, admin-only policy,
-  deleted-token rejection, seeded login and dashboard/resource queries.
+- The backend integration suite passes with demo off and on: native
+  provisioning, shared-object protection, validation, admin-only policy,
+  deleted-token rejection, seeded login and dashboard/resource queries, and
+  conference room CRUD/range checks (the demo-room case is skipped when demo
+  data is off).
 - Node DOM/API harnesses pass for the extension, administrator, dialplan,
-  mailbox and queue pages. These are not real-browser tests.
+  mailbox, queue and conference pages. These are not real-browser tests.
 - Disposable Compose tests pass with demo off/on: Nginx proxy/admin login,
   API-created `7001/7002` endpoints and dialplan, digest registration, internal
   call, RTP received in both directions and answered CDR retrieval. Both use

@@ -25,7 +25,8 @@ JavaScript served by Nginx**.
 | Dialplan | DB-backed application steps; existing static contexts and test numbers retained | API-created internal call passes without a reload; multi-step UI edits are not atomic |
 | Calling and CDR | Adaptive ODBC records with UTC timestamps | Loopback call, bidirectional synthetic PCMU RTP and answered CDR retrieval pass |
 | Voicemail and queues | Native mailbox, queue and member CRUD | API tests pass; actual voicemail/queue call acceptance remains |
-| IVR and conferences | Executable dialplan model and optional demo routes | Required modules load; actual IVR/conference calls remain untested |
+| Conference rooms | Admin CRUD compiles native ConfBridge dialplan for `600`–`699` | API/database and page-harness coverage added; live two-party conference acceptance remains |
+| IVR and demo conference | Executable dialplan model and optional demo routes | Required modules load; actual IVR/demo conference calls remain untested |
 | Managed IVR builder | Deferred pending provisioning-design approval | UI explains its unavailability; API returns HTTP 501 |
 | Administration | Admin-only dashboard/API, account deletion, JWT/bcrypt, audit records | Login, admin policy and deleted-token rejection pass; employees have SIP accounts, not dashboard accounts |
 | Live monitoring | Placeholder only | AMI/ARI integration, live registration/reachability, call counts and queue statistics remain |
@@ -175,8 +176,10 @@ Completed checks include:
 
 - Fresh database initialization, seed guards/rollback and restart persistence.
 - Approved Asterisk image build, ODBC connectivity and required-module state.
-- Twelve backend integration tests in each demo mode.
-- Extension and native PBX page JavaScript DOM/API harnesses and syntax checks.
+- Backend integration suite in each demo mode, including conference room
+  CRUD and `600`–`699` range checks.
+- Extension, native PBX and conference page JavaScript DOM/API harnesses and
+  syntax checks.
 - Disposable full Compose stacks with demo off/on, same-origin admin login,
   API provisioning, two SIP digest registrations, internal calling with RTP
   received in both directions, and answered CDR retrieval.

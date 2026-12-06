@@ -1,13 +1,15 @@
 # Backend schema compatibility
 
 The PostgreSQL schema is defined in `../db/init/001_schema.sql`. Extension,
-dialplan, voicemail, queue/member, administrator and dashboard APIs now use this
-schema. Browser API requests use the frontend Nginx `/api/` proxy, so changing
-`FRONTEND_HOST_PORT` does not require JavaScript edits.
+dialplan, voicemail, queue/member, conference, administrator and dashboard APIs
+now use this schema. Browser API requests use the frontend Nginx `/api/` proxy,
+so changing `FRONTEND_HOST_PORT` does not require JavaScript edits.
 
 The **managed IVR builder remains unavailable** (HTTP 501), pending approval of
 its provisioning design. Existing IVR dialplan records remain available to
 Asterisk and visible on the Dialplan page; actual IVR call acceptance remains.
+Conference room configuration is managed as native dialplan (see below); live
+conference-call acceptance and membership monitoring remain out of scope.
 Live AMI/ARI monitoring is not implemented; active-call counts are unavailable,
 not inferred from historical CDRs.
 
@@ -127,6 +129,12 @@ development volume; do not assume `up --build` rewrites it.
   and expose native `uniqueid` as `id`. There is no queue-number column:
   use a dialplan `Queue` application entry with the queue name as arguments.
   Deleting a queue removes its members, not dialplan references to that queue.
+- Conference rooms are **native dialplan blocks**, not an app-only table.
+  Managed rooms use three-digit extensions `600`–`699` in the `internal`
+  context. The API writes `Answer`, optional `Set(CONFBRIDGE(user,pin)=...)`,
+  optional `Set(CONFBRIDGE(bridge,max_members)=...)`, `ConfBridge(<room>)`, and
+  `Hangup`. The seeded system demo room `040` is outside this range and remains
+  Dialplan-only.
 - Native PBX CRUD rejects unsupported `is_active` flags. It does not implement
   endpoint disable/re-enable, registration revocation, or live-call termination.
 
@@ -190,6 +198,47 @@ SELECTs are not blocked by that lock. Audit entries identify the endpoint withou
 copying SIP passwords into the audit log. The legacy audit table has an integer
 record ID, so endpoint IDs are recorded in `details`, not coerced to integers.
 
+## Conference room API
+
+`/api/conferences` manages ConfBridge entry points as native `extensions` rows
+in the `internal` context. Managed extensions are exactly three digits in
+`600`–`699`; this keeps them separate from system services and department
+ranges. The API does not create a `conferences` table.
+
+The generated block is:
+
+| Priority | Application | Arguments |
+| --- | --- | --- |
+| 1 | `Answer` | empty |
+| 2 | `Set` | `CONFBRIDGE(user,pin)=<pin>` (only when a PIN is set) |
+| 3 | `Set` | `CONFBRIDGE(bridge,max_members)=<max>` (only when a limit is set) |
+| 4 | `ConfBridge` | room name |
+| 5 | `Hangup` | empty |
+
+Priorities shift down when optional steps are omitted.
+
+- `GET`: list managed rooms with `name`, `extension`, `context`, `pin`,
+  `max_members`, `editable`, and an optional `note`.
+- `POST`: requires `name` and `extension`; accepts optional `pin` (digits) and
+  `max_members` (0–10000; 0 means unlimited). A blank PIN means no PIN; a blank,
+  `null`, or `0` limit writes no limit step, so the effective default is
+  0 (unlimited). Writes the block in one transaction. The target extension must
+  not already have dialplan, and room names are unique across all ConfBridge
+  entries.
+- `PUT /<extension>`: updates `name`, `pin`, or `max_members`. The extension is
+  immutable. Blank/`null` PIN or limit clears it (a cleared limit becomes
+  0/unlimited); omitted fields preserve the current value. Only canonical blocks
+  are editable.
+- `DELETE /<extension>`: removes the canonical block. Callers already in the
+  bridge remain connected until they hang up; live membership is AMI/ARI work.
+
+The seeded system demo conference at `040` is intentionally outside the managed
+range and is not listed. A `6xx` ConfBridge block created outside this page is
+shown as **Advanced** and must be edited on the Dialplan page. PINs are stored
+in the dialplan and returned to authenticated administrators; the UI list only
+shows whether a PIN is configured. Conference writes lock `extensions` while
+checking and rewriting the block.
+
 ## Validation
 
 From the repository root:
@@ -209,12 +258,14 @@ backend image, and cleans up only its own containers/network/volumes. It does
 not start an HTTP server, Asterisk, or the frontend. It checks native row contents,
 rollback, shared/external-object protection, mailbox preservation, string IDs,
 API validation, dashboard queries, admin-only policy/deleted-token revocation,
-and dialplan/mailbox/queue CRUD. Twelve tests pass with demo off and twelve on.
+dialplan/mailbox/queue CRUD, and conference room CRUD/range checks. The suite
+runs with demo off and on; the demo-room assertion is skipped when demo data is
+disabled.
 
 The Node test runs the actual extension-page script against a small DOM/API
 harness. It checks rendering and create/edit/delete/pagination wiring; it is
 **not** a real-browser test. The additional page harness checks administrator,
-dialplan, mailbox and string-keyed queue rendering/edit requests.
+dialplan, mailbox, string-keyed queue and conference rendering/edit requests.
 
 The Compose smoke test builds and starts all four services with a unique project,
 generated test credentials, a temporary env file, random host DB/API/UI ports,
@@ -232,7 +283,8 @@ conference call acceptance is included in that smoke test.
 | --- | --- |
 | Browser acceptance | Test login/session redirects and page forms in a real browser; Node doubles do not prove browser behavior |
 | Remote phones | LAN/NAT signaling/media, host firewall and human audio-quality checks |
-| Telephony services | Actual mailbox/PIN/message flows, queue delivery/overflow/runtime refresh, IVR and conference calls |
+| Telephony services | Actual mailbox/PIN/message flows, queue delivery/overflow/runtime refresh, IVR and live conference calls |
+| Conference rooms | API/UI CRUD writes native 600–699 dialplan blocks; live call/PIN/capacity acceptance and AMI membership remain |
 | Managed IVR builder | Approve app metadata/generated-dialplan ownership before adding tables or a compiler |
 | Coordinated routes | Current editor writes individual priorities; safe whole-route transactions/versioning are not implemented |
 | Supervision | AMI/ARI events, live calls/reachability, queue/conference state and resource monitoring |
