@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#1a1a2e">
+    <title>Asterisk Softphone</title>
+    <link rel="stylesheet" href="css/style.css">
+    <!-- SIP.js library for WebRTC SIP calling -->
+    <script src="https://cdn.jsdelivr.net/npm/sip.js@0.18.0/dist/sip.min.js"></script>
+    <!-- Configuration (edit your Asterisk details here) -->
+    <script src="js/config.js"></script>
+    <!-- Main application logic -->
+    <script src="js/app.js"></script>
+</head>
+<body>
+
+    <!-- ============ LOGIN / SETTINGS SCREEN ============ -->
+    <div id="login-screen" class="screen active">
+        <div class="card">
+            <div class="card-header">
+                <h1>📞 Softphone</h1>
+                <p>Connect to your Asterisk PBX</p>
+            </div>
+
+            <div class="form-group">
+                <label>Asterisk WebSocket Server</label>
+                <input type="text" id="ws-server" placeholder="wss://pbx.example.com:8089/ws" value="">
+            </div>
+
+            <div class="form-group">
+                <label>Extension (Username)</label>
+                <input type="text" id="ext-input" placeholder="e.g. 1001" value="">
+            </div>
+
+            <div class="form-group">
+                <label>Password / Secret</label>
+                <input type="password" id="password-input" placeholder="SIP password" value="">
+            </div>
+
+            <div class="form-group">
+                <label>Display Name</label>
+                <input type="text" id="display-name" placeholder="Softphone User" value="">
+            </div>
+
+            <div class="form-group">
+                <label>Transport</label>
+                <select id="transport-select">
+                    <option value="WS">WebSocket (WS/WSS)</option>
+                </select>
+            </div>
+
+            <button id="btn-connect" class="btn btn-primary btn-large">Connect & Register</button>
+            <div id="connect-status" class="status"></div>
+
+            <!-- Quick load from config -->
+            <div class="form-group" style="margin-top:8px">
+                <button id="btn-load-config" class="btn" style="background:transparent;color:#6366f1;border:none;padding:8px;font-size:13px;text-align:left;width:auto;">
+                    ↻ Load saved config values
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============ MAIN DIALER SCREEN ============ -->
+    <div id="dialer-screen" class="screen">
+        <!-- Top bar -->
+        <header class="top-bar">
+            <div class="status-row">
+                <div class="status-indicator" id="reg-status-indicator">●</div>
+                <span id="reg-status-text">Not registered</span>
+            </div>
+            <span id="user-display" class="user-display">User</span>
+            <button id="btn-disconnect-top" class="btn-top" title="Disconnect">⏻</button>
+        </header>
+
+        <!-- Active call card (hidden by default) -->
+        <div id="call-card" class="call-card hidden">
+            <div class="call-avatar">📞</div>
+            <div class="call-info">
+                <div id="call-direction" class="call-direction">Outgoing</div>
+                <div id="call-peer" class="call-peer">1002</div>
+                <div id="call-state" class="call-state">Calling...</div>
+            </div>
+            <div class="call-duration" id="call-duration">00:00</div>
+
+            <div class="call-actions">
+                <button id="btn-mute" class="btn-call" title="Mute microphone">🔇 Mute</button>
+                <button id="btn-hold" class="btn-call" title="Hold call">⏸ Hold</button>
+                <button id="btn-speaker" class="btn-call" title="Speakerphone">🔊 Speaker</button>
+                <button id="btn-hangup" class="btn-call btn-hangup" title="Hang up">📴 Hang up</button>
+            </div>
+
+            <div class="keypad-row" id="dtmf-row" style="margin-top:12px">
+                <span class="dtmf-label">DTMF:</span>
+                <button class="dtmf-btn" data-digit="1">1</button>
+                <button class="dtmf-btn" data-digit="2">2</button>
+                <button class="dtmf-btn" data-digit="3">3</button>
+                <button class="dtmf-btn" data-digit="4">4</button>
+                <button class="dtmf-btn" data-digit="5">5</button>
+                <button class="dtmf-btn" data-digit="6">6</button>
+                <button class="dtmf-btn" data-digit="7">7</button>
+                <button class="dtmf-btn" data-digit="8">8</button>
+                <button class="dtmf-btn" data-digit="9">9</button>
+                <button class="dtmf-btn" data-digit="*">*</button>
+                <button class="dtmf-btn" data-digit="0">0</button>
+                <button class="dtmf-btn" data-digit="#">#</button>
+            </div>
+        </div>
+
+        <!-- Main content -->
+        <div class="dialer-body">
+            <!-- Incoming call banner -->
+            <div id="incoming-banner" class="incoming-banner hidden">
+                <div class="banner-content">
+                    <div class="banner-icon">📞</div>
+                    <div>
+                        <div class="banner-title">Incoming Call</div>
+                        <div id="incoming-from" class="banner-number">Unknown</div>
+                    </div>
+                </div>
+                <div class="banner-actions">
+                    <button id="btn-answer" class="btn-answer">Answer</button>
+                    <button id="btn-reject" class="btn-reject">Reject</button>
+                </div>
+            </div>
+
+            <!-- Dial pad -->
+            <div class="dialpad">
+                <div id="display" class="display"></div>
+
+                <div class="keypad">
+                    <button class="key key-digit" data-digit="1">1</button>
+                    <button class="key key-digit" data-digit="2">2</button>
+                    <button class="key key-digit" data-digit="3">3</button>
+                    <button class="key key-digit" data-digit="4">4</button>
+                    <button class="key key-digit" data-digit="5">5</button>
+                    <button class="key key-digit" data-digit="6">6</button>
+                    <button class="key key-digit" data-digit="7">7</button>
+                    <button class="key key-digit" data-digit="8">8</button>
+                    <button class="key key-digit" data-digit="9">9</button>
+                    <button class="key key-special" data-digit="*">*</button>
+                    <button class="key key-digit" data-digit="0">0</button>
+                    <button class="key key-special" data-digit="#">#</button>
+                    <button class="key key-delete" id="btn-delete">⌫</button>
+                    <button class="key key-call" id="btn-call">📞 Call</button>
+                </div>
+
+                <div class="quick-actions">
+                    <button id="btn-settings" class="quick-btn">⚙ Settings</button>
+                    <button id="btn-disconnect" class="quick-btn btn-disconnect">Disconnect</button>
+                </div>
+            </div>
+
+            <!-- Call history -->
+            <div class="history-section">
+                <div class="section-header">Recent Calls</div>
+                <div id="call-history" class="history-list">
+                    <div class="history-empty">No recent calls</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Debug console (collapsible) -->
+    <div id="debug-panel" class="debug-panel hidden">
+        <div class="debug-header" onclick="toggleDebug()">
+            <span>🪵 Debug Log</span>
+            <span id="debug-toggle">▾</span>
+        </div>
+        <div id="debug-content" class="debug-content"></div>
+    </div>
+
+    <!-- Audio elements for WebRTC -->
+    <audio id="remote-audio" autoplay playsinline></audio>
+    <audio id="local-audio" autoplay playsinline></audio>
+
+    <script src="js/app.js"></script>
+</body>
+</html>

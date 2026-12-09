@@ -1,0 +1,557 @@
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    -webkit-tap-highlight-color: transparent;
+}
+
+html, body {
+    height: 100%;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: #16213e;
+    color: #e0e0e0;
+    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+}
+
+/* ---------- Screens ---------- */
+.screen {
+    display: none;
+    height: 100vh;
+    width: 100vw;
+}
+.screen.active {
+    display: flex;
+    flex-direction: column;
+}
+
+/* ---------- Login Screen ---------- */
+.card {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    padding: 24px;
+    max-width: 440px;
+    width: 100%;
+    margin: 0 auto;
+}
+
+.card-header {
+    text-align: center;
+    margin-bottom: 28px;
+}
+
+.card-header h1 {
+    font-size: 34px;
+    color: #fff;
+    margin-bottom: 6px;
+    letter-spacing: -0.5px;
+}
+
+.card-header p {
+    color: #a5b4fc;
+    font-size: 15px;
+}
+
+.form-group {
+    width: 100%;
+    margin-bottom: 14px;
+}
+
+.form-group label {
+    display: block;
+    font-size: 12px;
+    color: #94a3b8;
+    margin-bottom: 5px;
+    font-weight: 600;
+}
+
+.form-group input,
+.form-group select {
+    width: 100%;
+    padding: 11px 13px;
+    background: #1f2937;
+    border: 1px solid #374151;
+    border-radius: 10px;
+    color: #fff;
+    font-size: 15px;
+    outline: none;
+    transition: border-color 0.2s;
+}
+
+.form-group input:focus,
+.form-group select:focus {
+    border-color: #6366f1;
+}
+
+/* ---------- Buttons ---------- */
+.btn {
+    width: 100%;
+    padding: 13px;
+    border: none;
+    border-radius: 10px;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: opacity 0.2s, transform 0.1s;
+}
+
+.btn:active {
+    transform: scale(0.98);
+}
+
+.btn-primary {
+    background: #6366f1;
+    color: #fff;
+}
+
+.btn-primary:hover {
+    background: #4f46e5;
+}
+
+.btn-large {
+    padding: 16px;
+    font-size: 16px;
+    margin-top: 4px;
+}
+
+.btn-disconnect {
+    background: transparent;
+    color: #ef4444;
+    border: 1px solid #ef4444;
+}
+
+.btn-disconnect:hover {
+    background: rgba(239, 68, 68, 0.1);
+}
+
+.btn-top {
+    background: transparent;
+    color: #94a3b8;
+    border: none;
+    font-size: 18px;
+    padding: 6px 10px;
+    cursor: pointer;
+}
+.btn-top:hover { color: #fff; }
+
+.status {
+    margin-top: 10px;
+    font-size: 13px;
+    min-height: 20px;
+    text-align: center;
+    line-height: 1.4;
+}
+
+.status.ok { color: #22c55e; }
+.status.err { color: #ef4444; }
+.status.info { color: #a5b4fc; }
+
+/* ---------- Dialer Screen ---------- */
+.top-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 18px;
+    background: #1e293b;
+    border-bottom: 1px solid #334155;
+    flex-shrink: 0;
+}
+
+.status-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.status-indicator {
+    font-size: 10px;
+}
+.status-indicator.reg-ok { color: #22c55e; }
+.status-indicator.reg-err { color: #ef4444; }
+.status-indicator.reg-wait { color: #f59e0b; }
+
+#reg-status-text {
+    font-size: 13px;
+    color: #cbd5e1;
+}
+
+.user-display {
+    font-size: 13px;
+    color: #94a3b8;
+    font-weight: 600;
+    margin-left: 12px;
+}
+
+.dialer-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+}
+
+/* ---------- Incoming Call Banner ---------- */
+.incoming-banner {
+    background: linear-gradient(135deg, #1e1b4b, #312e81);
+    border: 2px solid #6366f1;
+    border-radius: 16px;
+    padding: 18px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    animation: banner-pulse 2s infinite;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.4);
+}
+
+@keyframes banner-pulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(99, 102, 241, 0.4); }
+    50% { box-shadow: 0 0 0 8px rgba(99, 102, 241, 0.15); }
+}
+
+.banner-content {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex: 1;
+}
+
+.banner-icon {
+    font-size: 34px;
+}
+
+.banner-title {
+    font-size: 15px;
+    color: #c7d2fe;
+    margin-bottom: 2px;
+}
+
+.banner-number {
+    font-size: 19px;
+    font-weight: 700;
+    color: #fff;
+}
+
+.banner-actions {
+    display: flex;
+    gap: 10px;
+    flex-shrink: 0;
+}
+
+.btn-answer {
+    background: #22c55e;
+    color: #fff;
+    border: none;
+    padding: 12px 22px;
+    border-radius: 12px;
+    font-weight: 700;
+    font-size: 15px;
+    cursor: pointer;
+}
+.btn-answer:active { background: #16a34a; }
+
+.btn-reject {
+    background: #ef4444;
+    color: #fff;
+    border: none;
+    padding: 12px 22px;
+    border-radius: 12px;
+    font-weight: 700;
+    font-size: 15px;
+    cursor: pointer;
+}
+.btn-reject:active { background: #dc2626; }
+
+/* ---------- Dial Pad ---------- */
+.display {
+    height: 60px;
+    background: #0f172a;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    padding: 0 16px;
+    font-size: 28px;
+    font-weight: 600;
+    color: #fff;
+    margin-bottom: 18px;
+    min-height: 60px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.keypad {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+    margin-bottom: 16px;
+}
+
+.key {
+    aspect-ratio: 1;
+    border: none;
+    border-radius: 50%;
+    background: #1f2937;
+    color: #fff;
+    font-size: 22px;
+    font-weight: 600;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid #374151;
+    transition: background 0.15s;
+}
+.key:active {
+    background: #6366f1;
+}
+
+.key-digit { background: #1f2937; }
+.key-special { background: #1f2937; color: #a5b4fc; }
+.key-delete { background: #1f2937; color: #ef4444; }
+.key-call {
+    grid-column: span 3;
+    border-radius: 14px;
+    background: #22c55e;
+    font-size: 20px;
+    height: auto;
+    padding: 16px 0;
+}
+.key-call:active { background: #16a34a; }
+
+/* ---------- Call Card (Active Call) ---------- */
+.call-card {
+    background: linear-gradient(180deg, #1e293b, #0f172a);
+    border: 1px solid #334155;
+    border-radius: 20px;
+    padding: 22px;
+    text-align: center;
+    margin-bottom: 16px;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.35);
+}
+
+.call-avatar {
+    font-size: 52px;
+    margin-bottom: 10px;
+}
+
+.call-direction {
+    font-size: 12px;
+    color: #94a3b8;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    margin-bottom: 4px;
+}
+
+.call-peer {
+    font-size: 32px;
+    font-weight: 700;
+    color: #fff;
+    margin-bottom: 6px;
+}
+
+.call-state {
+    font-size: 15px;
+    color: #a5b4fc;
+    margin-bottom: 10px;
+}
+
+.call-duration {
+    font-size: 20px;
+    font-family: "Courier New", monospace;
+    color: #22c55e;
+    font-weight: 700;
+    margin-bottom: 16px;
+}
+
+.call-actions {
+    display: flex;
+    gap: 8px;
+    justify-content: center;
+    margin-bottom: 14px;
+}
+
+.btn-call {
+    flex: 1;
+    padding: 11px 14px;
+    border: none;
+    border-radius: 10px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    background: #374151;
+    color: #fff;
+    transition: background 0.2s;
+}
+.btn-call:active { background: #4b5563; }
+
+.btn-hangup {
+    background: #ef4444 !important;
+}
+.btn-hangup:active { background: #dc2626 !important; }
+
+.dtmf-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    justify-content: center;
+    margin-top: 10px;
+}
+
+.dtmf-label {
+    font-size: 12px;
+    color: #94a3b8;
+    margin-right: 6px;
+    align-self: center;
+    white-space: nowrap;
+}
+
+.dtmf-btn {
+    width: 34px;
+    height: 34px;
+    border: none;
+    border-radius: 6px;
+    background: #374151;
+    color: #fff;
+    font-size: 14px;
+    cursor: pointer;
+}
+.dtmf-btn:active { background: #6366f1; }
+
+/* ---------- Quick Actions ---------- */
+.quick-actions {
+    display: flex;
+    gap: 8px;
+    margin-top: 6px;
+}
+
+.quick-btn {
+    flex: 1;
+    padding: 11px;
+    border: 1px solid #374151;
+    border-radius: 10px;
+    background: #1f2937;
+    color: #cbd5e1;
+    font-size: 13px;
+    cursor: pointer;
+}
+.quick-btn:active { background: #374151; }
+
+/* ---------- History ---------- */
+.history-section {
+    flex: 1;
+}
+
+.section-header {
+    font-size: 13px;
+    color: #94a3b8;
+    font-weight: 700;
+    margin-bottom: 8px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+.history-list {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+}
+
+.history-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 11px 13px;
+    background: #1f2937;
+    border-radius: 10px;
+    border: 1px solid #334155;
+}
+
+.history-info .history-number {
+    font-size: 15px;
+    font-weight: 600;
+    color: #fff;
+}
+.history-info .history-type {
+    font-size: 12px;
+    color: #94a3b8;
+    margin-top: 1px;
+}
+
+.history-time {
+    font-size: 12px;
+    color: #6b7280;
+    font-family: monospace;
+}
+
+.history-empty {
+    color: #6b7280;
+    font-size: 14px;
+    padding: 14px 0;
+    text-align: center;
+}
+
+/* ---------- Debug Panel ---------- */
+.debug-panel {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    background: #000;
+    border-top: 1px solid #334155;
+    max-height: 200px;
+    display: flex;
+    flex-direction: column;
+    z-index: 50;
+}
+
+.debug-header {
+    padding: 6px 12px;
+    background: #1f2937;
+    color: #a5b4fc;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    user-select: none;
+}
+
+.debug-content {
+    flex: 1;
+    overflow-y: auto;
+    font-family: "Courier New", monospace;
+    font-size: 10px;
+    color: #64ffda;
+    padding: 8px 12px;
+    line-height: 1.4;
+}
+
+.debug-entry {
+    margin-bottom: 3px;
+    white-space: pre-wrap;
+    word-break: break-all;
+}
+.debug-entry.err { color: #ff6b6b; }
+.debug-entry.ok { color: #51cf66; }
+.debug-entry.info { color: #a5b4fc; }
+
+/* ---------- Utilities ---------- */
+.hidden { display: none !important; }
+
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: #0f172a; }
+::-webkit-scrollbar-thumb { background: #374151; border-radius: 3px; }
+
+/* Prevent text selection on buttons during rapid tapping */
+button, .key, .dtmf-btn {
+    user-select: none;
+    -webkit-user-select: none;
+}
